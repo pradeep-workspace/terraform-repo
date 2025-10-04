@@ -1,0 +1,50 @@
+---
+- name: Install and start Nginx
+  hosts: nginx_hosts
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Wait for SSH to be ready
+      wait_for_connection:
+        timeout: 300
+
+  tasks:
+    - name: Update apt cache (Ubuntu/Debian)
+      apt:
+        update_cache: yes
+      when: ansible_os_family == "Debian"
+
+    - name: Install Nginx (Ubuntu/Debian)
+      apt:
+        name: nginx
+        state: present
+      when: ansible_os_family == "Debian"
+
+    - name: Ensure Nginx enabled and running
+      systemd:
+        name: nginx
+        enabled: true
+        state: started
+
+    - name: Deploy a simple index page
+      copy:
+        dest: /var/www/html/index.html
+        content: |
+          <!doctype html>
+          <html lang="en">
+          <head><meta charset="utf-8"><title>Nginx on Azure</title></head>
+          <body style="font-family:sans-serif;">
+            <h1>✅ Nginx is up!</h1>
+            <p>This VM was provisioned by Terraform and configured by Ansible.</p>
+          </body>
+          </html>
+        owner: www-data
+        group: www-data
+        mode: "0644"
+
+    - name: Open firewall (if ufw enabled) - best effort
+      command: ufw allow 80
+      register: ufw_out
+      failed_when: false
+      changed_when: "'Rule added' in ufw_out.stdout or 'Skipping' in ufw_out.stdout"
